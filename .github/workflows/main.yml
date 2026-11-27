@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - name: Распаковать мод и подставить в шаблон
         run: |
           unzip -q repo/creditmod-github-build.zip -d mod
