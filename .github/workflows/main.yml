@@ -25,12 +25,44 @@ jobs:
           cp -r mod/src/main/java tpl/src/main/java
           cp -r mod/src/main/resources tpl/src/main/resources
       - name: Сборка
+        id: build
+        continue-on-error: true
         working-directory: tpl
         run: |
           chmod +x gradlew
           ./gradlew build -Parchives_base_name=creditmod -Pmod_version=0.1.0 --no-daemon
+      - name: Диагностика
+        if: always()
+        run: |
+          mkdir -p diag
+          { echo "== gradle.properties"; cat tpl/gradle.properties; echo "== build.gradle"; cat tpl/build.gradle; } > diag/info.txt
+          ALL=$(find "$HOME/.gradle" tpl/.gradle tpl/build -name '*.jar' 2>/dev/null)
+          MC=""
+          for j in $ALL; do
+            if unzip -Z1 "$j" 2>/dev/null | grep -qx 'net/minecraft/server/MinecraftServer.class'; then MC="$MC $j"; fi
+          done
+          echo "MC jars:$MC" > diag/jars.txt
+          CP=$(echo $ALL | tr ' ' ':')
+          for j in $MC; do unzip -Z1 "$j" | grep '^net/minecraft/.*\.class$' | grep -v '\$'; done | sort -u > diag/classes.txt
+          wc -l diag/classes.txt >> diag/jars.txt
+          NAMES='Villager|Warden|ServerPlayer|ServerLevel|Entity|Player|EntityType|EntitySpawnReason|SpawnReason|Item|ItemStack|Items|BlockItem|Block|BlockBehaviour|BlockState|BlockHitResult|EntityHitResult|InteractionHand|InteractionResult|DataComponents|ItemLore|BuiltInRegistries|Registries|Registry|ResourceKey|Identifier|ResourceLocation|ServerBossEvent|BossEvent|ChestMenu|MenuType|SimpleContainer|ClickType|SimpleMenuProvider|Component|ChatFormatting|Style|BlockPos|Inventory|Mob|SoundType|MapColor|PushReaction|Level|AbstractContainerMenu|Container'
+          grep -E "/($NAMES)\.class$" diag/classes.txt | sed 's#\.class$##; s#/#.#g' > diag/wanted.txt
+          FAB='net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry$Builder net.fabricmc.fabric.api.attachment.v1.AttachmentType net.fabricmc.fabric.api.attachment.v1.AttachmentTarget net.fabricmc.fabric.api.event.player.UseEntityCallback net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents'
+          {
+            while read c; do echo "#### $c"; javap -public -cp "$CP" "$c" 2>&1; done < diag/wanted.txt
+            for c in $FAB; do echo "#### $c"; javap -public -cp "$CP" "$c" 2>&1; done
+          } > diag/sigs.txt
+          ls -la diag
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag
+          path: diag
       - uses: actions/upload-artifact@v4
         with:
           name: creditmod-jar
           path: tpl/build/libs/creditmod-0.1.0.jar
-          if-no-files-found: error
+          if-no-files-found: warn
+      - name: Итог сборки
+        if: steps.build.outcome == 'failure'
+        run: exit 1
