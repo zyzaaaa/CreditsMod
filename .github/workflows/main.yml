@@ -2,6 +2,7 @@ name: build-jar
 on:
   push:
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -9,21 +10,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: repo
+
       - uses: actions/checkout@v4
         with:
           repository: FabricMC/fabric-example-mod
           ref: "1.21.11"
           path: tpl
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 25
+
       - name: Распаковать мод и подставить в шаблон
         run: |
           unzip -q repo/creditmod-github-build.zip -d mod
           rm -rf tpl/src/main/java tpl/src/main/resources tpl/src/client
           cp -r mod/src/main/java tpl/src/main/java
           cp -r mod/src/main/resources tpl/src/main/resources
+
       - name: Сборка
         id: build
         continue-on-error: true
@@ -31,6 +36,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew build -Parchives_base_name=creditmod -Pmod_version=0.1.0 --no-daemon
+
       - name: Диагностика
         if: always()
         run: |
@@ -53,16 +59,19 @@ jobs:
             for c in $FAB; do echo "#### $c"; javap -public -cp "$CP" "$c" 2>&1; done
           } > diag/sigs.txt
           ls -la diag
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: diag
           path: diag
+
       - uses: actions/upload-artifact@v4
         with:
           name: creditmod-jar
-          path: tpl/build/libs/creditmod-0.1.0.jar
-          if-no-files-found: warn
+          path: tpl/build/libs/*.jar
+          if-no-files-found: error
+
       - name: Итог сборки
         if: steps.build.outcome == 'failure'
         run: exit 1
